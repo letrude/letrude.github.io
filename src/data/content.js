@@ -71,6 +71,15 @@ const translations = {
           },
           {
             type: "project",
+            title: "🚗 RentPark",
+            tech: "PHP / Slim / C# Blazor / Kotlin / MySQL / Docker",
+            desc: "Système d'information complet pour une agence de location de véhicules : API en microservices, site web client, application mobile et panel d'administration.",
+            details:
+              "Projet universitaire (SAÉ) de deuxième année de BUT Informatique. L'architecture distribuée repose sur une API PHP/Slim découpée en microservices indépendants (authentification, clients, véhicules, contrats, planning, statistiques, rappels, utilisateurs) sécurisée par JWT. Elle alimente un site vitrine en PHP/Twig pour la réservation, une application Android en Kotlin pour le suivi des locations et un panel d'administration en Blazor (C#) pour les employés. Le projet couvre tout le cycle : analyse (maquettes, cas d'utilisation), conception (MCD/MLD, diagrammes UML), gestion de projet (Gantt) et déploiement avec Docker et GitLab CI/CD.",
+            link: "https://github.com/letrude/RentPark",
+          },
+          {
+            type: "project",
             title: "♟️ Quarto",
             tech: "C# / .NET / XAML",
             desc: "Application de bureau Windows du jeu de stratégie Quarto. Projet universitaire (SAÉ) de 4 mois axé sur l'architecture logicielle.",
@@ -293,6 +302,15 @@ const translations = {
             details:
               "Personal project spanning 105 hours, focused on optimizing user experience (UX) and performance. I conducted an in-depth study and analysis phase, documenting every detail and researching best practices to ensure smooth, pleasant rendering, notably the integration of real-time 3D (R3F) and the subtlety of animations (Framer Motion). This work showcases my rigor in designing advanced interfaces.",
             link: "https://github.com/letrude/letrude.github.io",
+          },
+          {
+            type: "project",
+            title: "🚗 RentPark",
+            tech: "PHP / Slim / C# Blazor / Kotlin / MySQL / Docker",
+            desc: "Complete information system for a vehicle rental agency: microservices API, client website, mobile app and admin panel.",
+            details:
+              "University project (SAÉ) from the second year of a Bachelor's degree in Computer Science (BUT Informatique). The distributed architecture relies on a PHP/Slim API split into independent microservices (authentication, clients, vehicles, contracts, scheduling, statistics, reminders, users) secured with JWT. It powers a PHP/Twig showcase website for bookings, a Kotlin Android app to track rentals and a Blazor (C#) admin panel for employees. The project covers the full cycle: analysis (mockups, use cases), design (data models, UML diagrams), project management (Gantt) and deployment with Docker and GitLab CI/CD.",
+            link: "https://github.com/letrude/RentPark",
           },
           {
             type: "project",
