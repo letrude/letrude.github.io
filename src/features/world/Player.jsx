@@ -1,10 +1,16 @@
+import { zonePositions } from "./hamlet";
 import { useRef, useState, useMemo, useEffect } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF, useAnimations } from "@react-three/drei";
 import { Vector3, Object3D, MathUtils } from "three";
 import { SkeletonUtils } from "three-stdlib";
 import useStore from "../../store/useStore";
-import { RigidBody, CapsuleCollider } from "@react-three/rapier";
+import {
+  RigidBody,
+  CapsuleCollider,
+  useRapier,
+  useBeforePhysicsStep,
+} from "@react-three/rapier";
 
 const BASE_URL = import.meta.env.BASE_URL;
 
@@ -13,8 +19,24 @@ const PlayerController = () => {
   const rb = useRef();
   const { camera } = useThree();
   const keys = useRef({});
+  const { world } = useRapier();
+  const controller = useRef(null);
+  const jumpBuffer = useRef(0);
+  const groundGrace = useRef(0);
+  const verticalSpeed = useRef(0);
+
+  useEffect(() => {
+    const character = world.createCharacterController(0.015);
+    character.setMaxSlopeClimbAngle(Math.PI / 3);
+    character.setMinSlopeSlideAngle(Math.PI / 2);
+    character.enableSnapToGround(0.32);
+    controller.current = character;
+    return () => {
+      controller.current = null;
+      world.removeCharacterController(character);
+    };
+  }, [world]);
   const speed = 7.0;
-  const mapRadius = 17;
 
   const [startAnimation, setStartAnimation] = useState(false);
 
@@ -81,8 +103,18 @@ const PlayerController = () => {
   useEffect(() => {
     const handleDown = (e) => {
       keys.current[e.code] = true;
-      if (e.code === "Enter" && currentZone && !isContactOpen)
+      if (
+        e.code === "Space" &&
+        !e.repeat &&
+        startAnimation &&
+        !isReadingMode &&
+        !isContactOpen
+      ) {
+        jumpBuffer.current = 0.12;
+      }
+      if (e.code === "Enter" && currentZone && !isContactOpen) {
         enableReadingMode(true);
+      }
     };
     const handleUp = (e) => (keys.current[e.code] = false);
     window.addEventListener("keydown", handleDown);
@@ -91,10 +123,88 @@ const PlayerController = () => {
       window.removeEventListener("keydown", handleDown);
       window.removeEventListener("keyup", handleUp);
     };
-  }, [currentZone, enableReadingMode, isContactOpen]);
+  }, [
+    currentZone,
+    enableReadingMode,
+    isContactOpen,
+    isReadingMode,
+    startAnimation,
+  ]);
+
+  const moving = useRef(false);
+  useBeforePhysicsStep(() => {
+    const body = rb.current;
+    const character = controller.current;
+    if (!body || !character || !playerRef.current) {
+      return;
+    }
+    let moveX = 0;
+    let moveZ = 0;
+
+    if (!isReadingMode && !isContactOpen && startAnimation) {
+      if (keys.current["ArrowUp"] || keys.current["KeyW"]) {
+        moveZ -= 1;
+      }
+      if (keys.current["ArrowDown"] || keys.current["KeyS"]) {
+        moveZ += 1;
+      }
+      if (keys.current["ArrowLeft"] || keys.current["KeyA"]) {
+        moveX -= 1;
+      }
+      if (keys.current["ArrowRight"] || keys.current["KeyD"]) {
+        moveX += 1;
+      }
+    }
+
+    const isMoving = moveX !== 0 || moveZ !== 0;
+    moving.current = isMoving;
+    const dt = world.timestep;
+    if (isReadingMode || isContactOpen) {
+      jumpBuffer.current = 0;
+    }
+    const jump = jumpBuffer.current > 0 && groundGrace.current > 0;
+    const length = Math.hypot(moveX, moveZ) || 1;
+    if (jump) {
+      verticalSpeed.current = 8.5;
+      jumpBuffer.current = 0;
+      groundGrace.current = 0;
+    } else {
+      jumpBuffer.current = Math.max(0, jumpBuffer.current - dt);
+    }
+
+    verticalSpeed.current -= 24.525 * dt;
+    const dy = verticalSpeed.current * dt;
+    character.computeColliderMovement(body.collider(0), {
+      x: (moveX * speed * dt) / length,
+      y: dy,
+      z: (moveZ * speed * dt) / length,
+    });
+    const step = character.computedMovement();
+    const pos = body.translation();
+    body.setNextKinematicTranslation({
+      x: pos.x + step.x,
+      y: pos.y + step.y,
+      z: pos.z + step.z,
+    });
+
+    if (dy <= 0 && character.computedGrounded()) {
+      groundGrace.current = 0.1;
+      verticalSpeed.current = 0;
+    } else {
+      groundGrace.current = Math.max(0, groundGrace.current - dt);
+      if (dy > 0 && step.y < dy * 0.5) {
+        verticalSpeed.current = 0;
+      }
+    }
+    if (isMoving) {
+      playerRef.current.rotation.y = Math.atan2(moveX, moveZ);
+    }
+  });
 
   useFrame((state, delta) => {
-    if (!playerRef.current || !rb.current) return;
+    if (!playerRef.current || !rb.current) {
+      return;
+    }
 
     const safeDelta = Math.min(delta, 0.1);
 
@@ -112,46 +222,24 @@ const PlayerController = () => {
         safeDelta * 3,
       );
 
-      if (spawnState.current.y < 0) spawnState.current.y = 0;
+      if (spawnState.current.y < 0) {
+        spawnState.current.y = 0;
+      }
     }
 
     playerRef.current.scale.setScalar(spawnState.current.scale);
     playerRef.current.position.y = spawnState.current.y - 0.9;
 
-    let moveX = 0;
-    let moveZ = 0;
-
-    if (!isReadingMode && !isContactOpen && startAnimation) {
-      if (keys.current["ArrowUp"] || keys.current["KeyW"]) moveZ -= 1;
-      if (keys.current["ArrowDown"] || keys.current["KeyS"]) moveZ += 1;
-      if (keys.current["ArrowLeft"] || keys.current["KeyA"]) moveX -= 1;
-      if (keys.current["ArrowRight"] || keys.current["KeyD"]) moveX += 1;
-    }
-
-    const isMoving = moveX !== 0 || moveZ !== 0;
-    const currentVel = rb.current.linvel();
-
-    if (isMoving) {
-      const direction = new Vector3(moveX, 0, moveZ).normalize();
-      rb.current.setLinvel({ x: direction.x * speed, y: currentVel.y, z: direction.z * speed }, true);
-      const targetRotation = Math.atan2(direction.x, direction.z);
-      playerRef.current.rotation.y = targetRotation;
-    } else {
-      rb.current.setLinvel({ x: 0, y: currentVel.y, z: 0 }, true);
-    }
-
-    if (keys.current["Space"] && !isReadingMode && !isContactOpen && Math.abs(currentVel.y) < 0.1) {
-      rb.current.setLinvel({ x: rb.current.linvel().x, y: 8.5, z: rb.current.linvel().z }, true);
-      keys.current["Space"] = false;
-    }
-
+    const isMoving = moving.current;
     const targetAction = isMoving ? animNames.run : animNames.idle;
     if (
       targetAction &&
       currentAction !== targetAction &&
       actions[targetAction]
     ) {
-      if (actions[currentAction]) actions[currentAction].fadeOut(0.2);
+      if (actions[currentAction]) {
+        actions[currentAction].fadeOut(0.2);
+      }
       actions[targetAction].reset().fadeIn(0.2).play();
       setCurrentAction(targetAction);
     }
@@ -163,49 +251,16 @@ const PlayerController = () => {
     const playerPos = rb.current.translation();
 
     if (isReadingMode && currentZone) {
-      let zoneX = 0,
-        zoneZ = 0;
-      switch (currentZone) {
-        case "Propos":
-          zoneX = -10;
-          zoneZ = -4;
-          break;
-        case "Parcours":
-          zoneX = 10;
-          zoneZ = -4;
-          break;
-        case "Projets":
-          zoneX = -8;
-          zoneZ = 8;
-          break;
-        case "Competences":
-          zoneX = 8;
-          zoneZ = 8;
-          break;
-        case "Loisirs":
-          zoneX = 0;
-          zoneZ = -10;
-          break;
-        default:
-          break;
-      }
-      targetPos.set(zoneX + 10, 20, zoneZ + 10);
-      targetLookAt.set(zoneX, 0, zoneZ);
+      const [zoneX, zoneY, zoneZ] = zonePositions[currentZone];
+      targetPos.set(zoneX + 10, zoneY + 20, zoneZ + 10);
+      targetLookAt.set(zoneX, zoneY, zoneZ);
       targetZoom = 60;
     } else {
-      targetPos.set(
-        playerPos.x,
-        20,
-        playerPos.z + 30,
-      );
+      targetPos.set(playerPos.x, 20, playerPos.z + 30);
 
-      targetLookAt.set(
-        playerPos.x,
-        0,
-        playerPos.z,
-      );
+      targetLookAt.set(playerPos.x, 0, playerPos.z);
 
-      targetZoom = 40;
+      targetZoom = Math.min(36, state.size.height / 27, state.size.width / 30);
     }
 
     camera.position.lerp(targetPos, 0.1);
@@ -217,7 +272,12 @@ const PlayerController = () => {
 
   return (
     <>
-      <RigidBody ref={rb} type="dynamic" enabledRotations={[false, false, false]} colliders={false} position={[0, 15, 0]} gravityScale={2.5}>
+      <RigidBody
+        ref={rb}
+        type="kinematicPosition"
+        colliders={false}
+        position={[0, 3, 0]}
+      >
         <CapsuleCollider args={[0.5, 0.6]} position={[0, 0, 0]} />
         <group ref={playerRef} name="Player">
           <primitive object={clone} />
@@ -253,7 +313,9 @@ const Dust = ({ rb, keys }) => {
   const spawnTimer = useRef(0);
 
   useFrame((state, delta) => {
-    if (!rb.current || !meshRef.current) return;
+    if (!rb.current || !meshRef.current) {
+      return;
+    }
     const time = state.clock.getElapsedTime();
 
     const isMoving =
